@@ -18,6 +18,12 @@ const createSchema = z.object({
   slowThresholdMs: z.coerce.number().int().min(50).max(30000).default(800),
 });
 
+const updateSchema = z.object({
+  name: z.string().trim().min(1, 'Name is required').max(60),
+  timeoutMs: z.coerce.number().int().min(500).max(30000),
+  slowThresholdMs: z.coerce.number().int().min(50).max(30000),
+});
+
 const findOr404 = async (id) => {
   const endpoint = await Endpoint.findById(id);
   if (!endpoint) throw new ApiError(404, 'Endpoint not found');
@@ -77,6 +83,17 @@ exports.remove = asyncHandler(async (req, res) => {
   const endpoint = await findOr404(req.params.id);
   await Promise.all([endpoint.deleteOne(), Ping.deleteMany({ endpoint: endpoint._id })]);
   res.status(204).end();
+});
+
+exports.update = asyncHandler(async (req, res) => {
+  const data = updateSchema.parse(req.body);
+  const endpoint = await findOr404(req.params.id);
+  endpoint.name = data.name;
+  endpoint.timeoutMs = data.timeoutMs;
+  endpoint.slowThresholdMs = data.slowThresholdMs;
+  await endpoint.save();
+  const stats = await statsByEndpoint([endpoint._id]);
+  res.json(withStats(endpoint, stats));
 });
 
 exports.pingNow = asyncHandler(async (req, res) => {
